@@ -1,0 +1,1 @@
+{"name":"설비 고장 진단 도우미","short_name":"고장진단","start_url":"./index.html","scope":"./","display":"standalone","background_color":"#FBFBF8","theme_color":"#1D4F7C","lang":"ko","icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png","purpose":"any maskable"},{"src":"icon-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}]}

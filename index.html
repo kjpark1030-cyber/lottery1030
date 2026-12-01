@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#1D4F7C"><link rel="icon" href="icon-192.png"><title>설비 고장 진단 도우미</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
+<style>
+/* 팔레트: 공장 현장의 강청색 + 경고 황색. 레이아웃: 폰 한 칸, 넓은 화면은 입력/결과 두 칸 */
+:root{
+  --bg:#F2F4F6; --surface:#FFFFFF; --ink:#17212B; --muted:#55616D; --line:#D3DAE1;
+  --accent:#1D4F7C; --accent-ink:#FFFFFF; --soft:#E6EEF6;
+  --warn-bg:#FFF4D6; --warn-ink:#5E4100; --warn-line:#E0B23A; --ok:#1B6E45; --bad:#A33A2A;
+  --font:'IBM Plex Sans KR','Noto Sans KR','Malgun Gothic',system-ui,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#10161C; --surface:#18212A; --ink:#E6ECF1; --muted:#A0ACB8; --line:#2C3844;
+    --accent:#7DB8EC; --accent-ink:#0B1722; --soft:#1F2D3B;
+    --warn-bg:#2E2610; --warn-ink:#F0D48A; --warn-line:#7A621F; --ok:#62C894; --bad:#F0907F;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#10161C; --surface:#18212A; --ink:#E6ECF1; --muted:#A0ACB8; --line:#2C3844;
+  --accent:#7DB8EC; --accent-ink:#0B1722; --soft:#1F2D3B;
+  --warn-bg:#2E2610; --warn-ink:#F0D48A; --warn-line:#7A621F; --ok:#62C894; --bad:#F0907F;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:16px;line-height:1.55}
+.wrap{max-width:1100px;margin:0 auto;padding:20px 16px 56px}
+h1{font-size:24px;line-height:1.25;margin:0 0 4px;text-wrap:balance}
+h2{font-size:18px;margin:0 0 12px;text-wrap:balance}
+.lead{color:var(--muted);margin:0 0 16px}
+nav.tabs{display:flex;gap:4px;border-bottom:2px solid var(--line);margin-bottom:20px}
+nav.tabs a{padding:12px 16px;text-decoration:none;color:var(--muted);font-weight:500;border-bottom:3px solid transparent;margin-bottom:-2px}
+nav.tabs a[aria-current="page"]{color:var(--accent);border-bottom-color:var(--accent);font-weight:700}
+nav.tabs a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.panel{display:none}
+.panel.on{display:block}
+.grid{display:grid;gap:20px;grid-template-columns:1fr}
+@media (min-width:900px){.grid.two{grid-template-columns:1fr 1fr;align-items:start}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px}
+.stack{display:flex;flex-direction:column;gap:14px}
+label,.lab{display:block;font-weight:500;margin-bottom:4px}
+.hint{color:var(--muted);font-size:14px;font-weight:400}
+input[type=text],input[type=number],input[type=date],select,textarea{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+textarea{resize:vertical;min-height:84px}
+.checks{display:flex;flex-wrap:wrap;gap:8px}
+.checks label{display:inline-flex;align-items:center;gap:6px;margin:0;font-weight:400;border:1px solid var(--line);border-radius:999px;padding:6px 12px;background:var(--bg);cursor:pointer}
+.checks input{accent-color:var(--accent)}
+.two-in{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:480px){.two-in{grid-template-columns:1fr}}
+button{font:inherit;font-weight:500;cursor:pointer;border-radius:8px;padding:10px 16px;border:1px solid var(--accent);background:var(--accent);color:var(--accent-ink);min-height:44px}
+button.ghost{background:transparent;color:var(--accent)}
+button.danger{background:transparent;color:var(--bad);border-color:var(--bad)}
+.btns{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.status{color:var(--ok);font-weight:500}
+.err{color:var(--bad);font-weight:500}
+.warn{background:var(--warn-bg);color:var(--warn-ink);border:1px solid var(--warn-line);border-radius:10px;padding:14px 16px}
+.warn strong{display:block;margin-bottom:4px}
+.warn ul{margin:6px 0 0;padding-left:20px}
+.out{min-height:420px;font-size:15px;line-height:1.6}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.stat{background:var(--soft);border-radius:10px;padding:12px 14px}
+.stat .n{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.2}
+.stat .t{font-size:14px;color:var(--muted)}
+.rec{border:1px solid var(--line);border-radius:10px;padding:14px;background:var(--surface);display:flex;flex-direction:column;gap:6px}
+.rec .top{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.chip{display:inline-block;border-radius:999px;padding:2px 10px;font-size:14px;font-weight:500;background:var(--soft);color:var(--accent)}
+.chip.no{background:transparent;border:1px solid var(--line);color:var(--muted)}
+.rec dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:2px 12px}
+.rec dt{color:var(--muted)}
+.rec dd{margin:0;overflow-wrap:anywhere}
+ol.steps{padding-left:22px;margin:0}
+ol.steps li{margin-bottom:10px}
+.empty{color:var(--muted);padding:14px 0}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>설비 고장 진단 도우미</h1>
+  <p class="lead">알람과 증상을 입력하면 AI에 붙여 넣을 진단 요청문을 만들고, 해결 후 소요시간을 기록해 효과를 숫자로 남깁니다.</p>
+
+  <nav class="tabs" aria-label="화면 전환">
+    <a href="#diagnose" id="tab-diagnose">진단 요청</a>
+    <a href="#cases" id="tab-cases">사례 기록</a>
+    <a href="#howto" id="tab-howto">사용 방법</a>
+  </nav>
+
+  <!-- 1. 진단 요청 -->
+  <section class="panel" id="p-diagnose" aria-labelledby="tab-diagnose">
+    <div class="grid two">
+      <div class="card stack">
+        <h2>증상 입력</h2>
+        <div class="two-in">
+          <div><label for="equip">설비</label>
+            <select id="equip"><option value="">선택</option><option>3.2t 슬리터</option><option>9t 슬리터</option><option>6t 시어</option><option>포밍라인</option><option>전처리 크레인</option><option>언코일러</option><option>기타</option></select></div>
+          <div><label for="device">장치 종류</label>
+            <select id="device"><option value="">선택</option><option>인버터</option><option>DC 드라이브</option><option>PLC</option><option>서보·엔코더</option><option>센서·스위치</option><option>유압·공압</option><option>모터·감속기</option><option>기타</option></select></div>
+        </div>
+        <div><label for="model">모델명 <span class="hint">명판 그대로</span></label><input type="text" id="model" autocomplete="off"></div>
+        <div><label for="alarm">알람 코드·메시지</label><input type="text" id="alarm" autocomplete="off"></div>
+        <div><label for="symptom">증상 <span class="hint">언제, 무엇이, 어떻게</span></label><textarea id="symptom"></textarea></div>
+        <div><span class="lab">발생 조건</span>
+          <div class="checks" id="conds">
+            <label><input type="checkbox" name="cond" value="기동 시">기동 시</label>
+            <label><input type="checkbox" name="cond" value="정지 시">정지 시</label>
+            <label><input type="checkbox" name="cond" value="가속 중">가속 중</label>
+            <label><input type="checkbox" name="cond" value="감속 중">감속 중</label>
+            <label><input type="checkbox" name="cond" value="정속 운전 중">정속 운전 중</label>
+            <label><input type="checkbox" name="cond" value="코일 교체·작업 전환 시">작업 전환 시</label>
+            <label><input type="checkbox" name="cond" value="특정 규격·두께 작업 시">특정 규격 작업 시</label>
+            <label><input type="checkbox" name="cond" value="간헐적으로 발생">간헐적</label>
+          </div></div>
+        <div><label for="freq">발생 빈도</label>
+          <select id="freq"><option value="">선택</option><option>처음 발생</option><option>가끔 (월 1~2회)</option><option>자주 (주 1회 이상)</option><option>항상 발생</option></select></div>
+        <div><label for="tried">이미 해 본 조치</label><textarea id="tried"></textarea></div>
+        <div><label for="changes">최근 교체·수리·프로그램 변경</label><textarea id="changes"></textarea></div>
+        <div class="btns">
+          <button type="button" id="btn-example" class="ghost">예시 불러오기</button>
+          <button type="button" id="btn-clear" class="ghost">모두 지우기</button>
+        </div>
+      </div>
+
+      <div class="stack">
+        <div class="card stack">
+          <h2>AI에 붙여 넣을 요청문</h2>
+          <textarea id="out" class="out" readonly aria-label="생성된 진단 요청문"></textarea>
+          <div class="btns">
+            <button type="button" id="btn-copy-prompt">요청문 복사</button>
+            <span id="st-prompt" class="status" role="status"></span>
+          </div>
+          <p class="hint">복사한 요청문을 Claude나 ChatGPT에 붙여 넣고, 알람 화면 사진과 해당 설비 매뉴얼 PDF를 함께 올리면 정확도가 올라갑니다.</p>
+        </div>
+        <div class="warn">
+          <strong>조치 전에 반드시 확인</strong>
+          AI 답변은 원인 후보입니다. 현장에서 확인한 뒤에 조치합니다.
+          <ul>
+            <li>전기·구동계는 전원 차단, 잠금·표지(LOTO), 방전 대기, 인터락 확인 후 작업</li>
+            <li>비밀번호, 개인정보, 거래처명은 입력하지 않음</li>
+            <li>도면·프로그램 원본은 회사 보안 규정과 승인 범위에서만 업로드</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. 사례 기록 -->
+  <section class="panel" id="p-cases" aria-labelledby="tab-cases">
+    <div class="grid two">
+      <div class="card stack">
+        <h2>해결 후 기록</h2>
+        <div class="two-in">
+          <div><label for="c-date">날짜</label><input type="date" id="c-date"></div>
+          <div><label for="c-equip">설비</label>
+            <select id="c-equip"><option value="">선택</option><option>3.2t 슬리터</option><option>9t 슬리터</option><option>6t 시어</option><option>포밍라인</option><option>전처리 크레인</option><option>언코일러</option><option>기타</option></select></div>
+        </div>
+        <div><label for="c-alarm">알람 코드·증상</label><input type="text" id="c-alarm" autocomplete="off"></div>
+        <div><label for="c-cause">실제 원인</label><input type="text" id="c-cause" autocomplete="off"></div>
+        <div><label for="c-action">조치 내용</label><input type="text" id="c-action" autocomplete="off"></div>
+        <div class="two-in">
+          <div><label for="c-min">원인 파악 소요 <span class="hint">분</span></label><input type="number" id="c-min" min="0" step="1" inputmode="numeric"></div>
+          <div><label for="c-ai">AI 활용</label>
+            <select id="c-ai"><option value="yes">활용함</option><option value="no">활용하지 않음</option></select></div>
+        </div>
+        <div id="hit-wrap"><label for="c-hit">AI 후보 중 맞은 순위</label>
+          <select id="c-hit"><option value="none">후보에 없었음</option><option value="1">1순위</option><option value="2">2순위</option><option value="3">3순위</option><option value="4">4순위</option><option value="5">5순위</option></select></div>
+        <div><label for="c-note">비고</label><input type="text" id="c-note" autocomplete="off"></div>
+        <div class="btns"><button type="button" id="btn-add">기록 저장</button><span id="c-msg" role="status"></span></div>
+        <p class="hint">원인 파악 소요는 알람 확인부터 원인을 찾을 때까지의 시간입니다. 같은 종류의 고장끼리 비교해야 효과가 정확합니다.</p>
+      </div>
+
+      <div class="stack">
+        <div class="card stack">
+          <h2>효과 집계</h2>
+          <div class="stats" id="stats"></div>
+          <p class="hint" id="stat-note"></p>
+        </div>
+        <div class="card stack">
+          <h2>내보내기</h2>
+          <textarea id="csv" readonly rows="5" aria-label="CSV 내용"></textarea>
+          <div class="btns"><button type="button" id="btn-copy-csv" class="ghost">CSV 복사</button><span id="st-csv" class="status" role="status"></span></div>
+          <p class="hint">엑셀에 붙여 넣으면 경진대회 자료의 건당 시간·월 건수 근거로 쓸 수 있습니다.</p>
+          <p class="err" id="store-warn" hidden>이 화면에서는 기록이 저장되지 않습니다. 입력할 때마다 CSV를 복사해 따로 보관하세요.</p>
+        </div>
+      </div>
+    </div>
+    <h2 style="margin-top:24px">기록 목록</h2>
+    <div class="stack" id="list"></div>
+  </section>
+
+  <!-- 3. 사용 방법 -->
+  <section class="panel" id="p-howto" aria-labelledby="tab-howto">
+    <div class="grid two">
+      <div class="card stack">
+        <h2>쓰는 순서</h2>
+        <ol class="steps">
+          <li><b>진단 요청</b> 탭에 증상을 입력합니다. 알람 화면과 명판은 사진으로 찍어 둡니다.</li>
+          <li>만들어진 요청문을 복사해 AI에 붙여 넣고, 사진과 매뉴얼을 함께 올립니다.</li>
+          <li>AI가 준 원인 후보를 <b>안전한 순서</b>로 현장에서 확인합니다. 확인되지 않은 조치는 하지 않습니다.</li>
+          <li>해결하면 <b>사례 기록</b> 탭에 실제 원인과 소요시간, 몇 순위 후보가 맞았는지 남깁니다.</li>
+          <li>기록이 쌓이면 효과 집계가 자동으로 계산됩니다.</li>
+        </ol>
+        <div class="warn"><strong>저장 위치</strong>사례 기록은 지금 쓰는 기기의 브라우저에만 저장됩니다. 다른 사람과 합치려면 CSV로 복사해 엑셀에 모읍니다.</div>
+      </div>
+      <div class="card stack">
+        <h2>AI 프로젝트에 넣을 지침</h2>
+        <p class="hint">Claude에서 프로젝트를 만들 수 있다면 아래 지침과 설비 매뉴얼을 넣어 두고, 이후에는 증상만 입력해도 같은 방식으로 답하게 할 수 있습니다.</p>
+        <textarea id="inst" readonly rows="14" aria-label="프로젝트 지침"></textarea>
+        <div class="btns"><button type="button" id="btn-copy-inst">지침 복사</button><span id="st-inst" class="status" role="status"></span></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+(function(){
+  var $ = function(id){return document.getElementById(id)};
+
+  /* ---------- 탭 ---------- */
+  var VIEWS = ['diagnose','cases','howto'];
+  function route(){
+    var h = location.hash.replace('#','');
+    var cur = VIEWS.indexOf(h) >= 0 ? h : 'diagnose';
+    VIEWS.forEach(function(v){
+      $('p-'+v).classList.toggle('on', v === cur);
+      var t = $('tab-'+v);
+      if (v === cur) t.setAttribute('aria-current','page'); else t.removeAttribute('aria-current');
+    });
+  }
+  window.addEventListener('hashchange', route);
+
+  /* ---------- 복사 ---------- */
+  function copyFrom(srcEl, statusEl){
+    var text = srcEl.value;
+    function fallback(){
+      try {
+        srcEl.focus(); srcEl.select();
+        var ok = document.execCommand('copy');
+        statusEl.className = ok ? 'status' : 'err';
+        statusEl.textContent = ok ? '복사했습니다.' : '복사하지 못했습니다. 글상자를 길게 눌러 직접 복사하세요.';
+      } catch(e){
+        statusEl.className = 'err';
+        statusEl.textContent = '복사하지 못했습니다. 글상자를 길게 눌러 직접 복사하세요.';
+      }
+    }
+    try {
+      navigator.clipboard.writeText(text).then(function(){
+        statusEl.className = 'status'; statusEl.textContent = '복사했습니다.';
+      }, fallback);
+    } catch(e){ fallback(); }
+  }
+
+  /* ---------- 진단 요청문 ---------- */
+  function val(id){ return ($(id).value || '').trim(); }
+  function or(s){ return s ? s : '(미입력)'; }
+  function conds(){
+    var a = [].slice.call(document.querySelectorAll('input[name="cond"]:checked')).map(function(e){return e.value});
+    return a.length ? a.join(', ') : '(미입력)';
+  }
+  function buildPrompt(){
+    return [
+      '[설비 고장 진단 요청]',
+      '역할: 철강 코일센터 설비 보전 경험이 많은 전기·제어 엔지니어로서, 아래 고장의 원인을 찾는 것을 돕는다.',
+      '',
+      '■ 설비 정보',
+      '- 설비: ' + or(val('equip')),
+      '- 장치 종류: ' + or(val('device')),
+      '- 모델명: ' + or(val('model')),
+      '',
+      '■ 증상',
+      '- 알람 코드·메시지: ' + or(val('alarm')),
+      '- 증상 설명: ' + or(val('symptom')),
+      '- 발생 조건: ' + conds(),
+      '- 발생 빈도: ' + or(val('freq')),
+      '',
+      '■ 이력',
+      '- 이미 해 본 조치: ' + or(val('tried')),
+      '- 최근 교체·수리·프로그램 변경: ' + or(val('changes')),
+      '',
+      '■ 답변 방식 (반드시 지킬 것)',
+      '1. 원인 후보를 가능성이 높은 순서로 최대 5개 제시한다. 후보마다 ① 그렇게 판단한 근거 ② 현장에서 확인하는 방법 ③ 필요한 계측기·공구를 적는다.',
+      '2. 점검 순서는 안전하고 쉬운 것부터 정한다.',
+      '3. 첨부한 매뉴얼·사진·프로그램에 있는 내용만 근거로 인용하고, 자료에 없는 내용은 일반 지식이라고 구분해 표시한다.',
+      '4. 확신이 없거나 정보가 부족하면 추측하지 말고 필요한 추가 정보를 먼저 질문한다.',
+      '5. 전기·구동계 점검은 전원 차단, 잠금·표지(LOTO), 방전 대기, 인터락 확인을 먼저 안내한다. 활선 작업이 필요한 항목은 "전문 인력과 함께 진행"이라고 표시한다.',
+      '6. 파라미터나 프로그램 변경안은 변경 전 값을 기록하는 방법과 복구 방법을 함께 제시한다.'
+    ].join('\n');
+  }
+  function refreshPrompt(){ $('out').value = buildPrompt(); }
+  ['equip','device','model','alarm','symptom','freq','tried','changes'].forEach(function(id){
+    $(id).addEventListener('input', refreshPrompt);
+    $(id).addEventListener('change', refreshPrompt);
+  });
+  $('conds').addEventListener('change', refreshPrompt);
+
+  $('btn-example').addEventListener('click', function(){
+    $('equip').value = '전처리 크레인';
+    $('device').value = '서보·엔코더';
+    $('model').value = '(예시) 명판에 적힌 모델명';
+    $('alarm').value = '(예시) 2번 캐리어 승강시간 초과';
+    $('symptom').value = '(예시) 엔코더 교체 후 상승 속도가 느려지고 승강시간 초과 알람이 발생';
+    [].forEach.call(document.querySelectorAll('input[name="cond"]'), function(e){
+      e.checked = (e.value === '기동 시' || e.value === '가속 중');
+    });
+    $('freq').value = '자주 (주 1회 이상)';
+    $('tried').value = '(예시) 엔코더 배선과 커넥터 재체결, 파라미터 값 확인';
+    $('changes').value = '(예시) 엔코더 교체';
+    refreshPrompt();
+  });
+  $('btn-clear').addEventListener('click', function(){
+    ['equip','device','model','alarm','symptom','freq','tried','changes'].forEach(function(id){ $(id).value = ''; });
+    [].forEach.call(document.querySelectorAll('input[name="cond"]'), function(e){ e.checked = false; });
+    refreshPrompt();
+  });
+  $('btn-copy-prompt').addEventListener('click', function(){ copyFrom($('out'), $('st-prompt')); });
+
+  /* ---------- 사례 기록 ---------- */
+  var KEY = 'sbj-cases-v1';
+  var cases = [];
+  var canStore = true;
+  function load(){
+    try { cases = JSON.parse(localStorage.getItem(KEY) || '[]'); if (!Array.isArray(cases)) cases = []; }
+    catch(e){ cases = []; canStore = false; }
+  }
+  function save(){
+    try { localStorage.setItem(KEY, JSON.stringify(cases)); }
+    catch(e){ canStore = false; }
+    $('store-warn').hidden = canStore;
+  }
+  function today(){
+    var d = new Date();
+    var m = ('0' + (d.getMonth()+1)).slice(-2), day = ('0' + d.getDate()).slice(-2);
+    return d.getFullYear() + '-' + m + '-' + day;
+  }
+  function avg(a){ return a.length ? Math.round(a.reduce(function(s,x){return s+x},0) / a.length * 10) / 10 : null; }
+
+  function stat(num, label){
+    var d = document.createElement('div'); d.className = 'stat';
+    var n = document.createElement('div'); n.className = 'n'; n.textContent = num;
+    var t = document.createElement('div'); t.className = 't'; t.textContent = label;
+    d.appendChild(n); d.appendChild(t); return d;
+  }
+  function renderStats(){
+    var box = $('stats'); box.textContent = '';
+    var used = cases.filter(function(c){return c.ai === 'yes'});
+    var not  = cases.filter(function(c){return c.ai === 'no'});
+    var aU = avg(used.map(function(c){return c.min})), aN = avg(not.map(function(c){return c.min}));
+    box.appendChild(stat(cases.length + '건', '전체 기록'));
+    box.appendChild(stat(aU === null ? '자료 부족' : aU + '분', 'AI 활용 평균 (' + used.length + '건)'));
+    box.appendChild(stat(aN === null ? '자료 부족' : aN + '분', 'AI 미활용 평균 (' + not.length + '건)'));
+    var red = (aU !== null && aN !== null && aN > 0) ? Math.round((aN - aU) / aN * 1000) / 10 : null;
+    box.appendChild(stat(red === null ? '자료 부족' : red + '%', '시간 단축률'));
+    var hits = used.filter(function(c){ return c.hit !== 'none' && Number(c.hit) <= 3; }).length;
+    box.appendChild(stat(used.length ? Math.round(hits / used.length * 100) + '%' : '자료 부족', '3순위 안에 적중'));
+    $('stat-note').textContent = '단축률 = (미활용 평균 − 활용 평균) ÷ 미활용 평균. 활용과 미활용 기록이 모두 있어야 계산됩니다.';
+  }
+  function csvCell(s){ s = String(s == null ? '' : s); return '"' + s.replace(/"/g, '""') + '"'; }
+  function renderCsv(){
+    var rows = [['날짜','설비','알람·증상','실제 원인','조치','소요(분)','AI 활용','적중 순위','비고'].map(csvCell).join(',')];
+    cases.slice().reverse().forEach(function(c){
+      rows.push([c.date, c.equip, c.alarm, c.cause, c.action, c.min, c.ai === 'yes' ? '활용' : '미활용', c.ai === 'yes' ? (c.hit === 'none' ? '없음' : c.hit + '순위') : '', c.note].map(csvCell).join(','));
+    });
+    $('csv').value = rows.join('\n');
+  }
+  function dl(dl_, k, v){
+    var dt = document.createElement('dt'); dt.textContent = k;
+    var dd = document.createElement('dd'); dd.textContent = v || '기재 없음';
+    dl_.appendChild(dt); dl_.appendChild(dd);
+  }
+  function renderList(){
+    var box = $('list'); box.textContent = '';
+    if (!cases.length){
+      var e = document.createElement('p'); e.className = 'empty';
+      e.textContent = '아직 기록이 없습니다. 고장을 해결한 뒤 위 양식에 남기면 이곳에 쌓입니다.';
+      box.appendChild(e); return;
+    }
+    cases.forEach(function(c){
+      var r = document.createElement('div'); r.className = 'rec';
+      var top = document.createElement('div'); top.className = 'top';
+      var h = document.createElement('b'); h.textContent = c.date + ' · ' + c.equip;
+      var chip = document.createElement('span');
+      chip.className = 'chip' + (c.ai === 'yes' ? '' : ' no');
+      chip.textContent = c.ai === 'yes' ? ('AI 활용 · ' + (c.hit === 'none' ? '후보에 없었음' : c.hit + '순위 적중')) : 'AI 미활용';
+      top.appendChild(h); top.appendChild(chip); r.appendChild(top);
+      var d = document.createElement('dl');
+      dl(d, '알람·증상', c.alarm); dl(d, '실제 원인', c.cause); dl(d, '조치', c.action);
+      dl(d, '소요시간', c.min + '분'); if (c.note) dl(d, '비고', c.note);
+      r.appendChild(d);
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'danger'; b.textContent = '삭제';
+      var armed = false, timer = null;
+      b.addEventListener('click', function(){
+        if (!armed){
+          armed = true; b.textContent = '한 번 더 누르면 삭제';
+          timer = setTimeout(function(){ armed = false; b.textContent = '삭제'; }, 3000);
+        } else {
+          clearTimeout(timer);
+          cases = cases.filter(function(x){ return x.id !== c.id; });
+          save(); renderAll();
+        }
+      });
+      r.appendChild(b); box.appendChild(r);
+    });
+  }
+  function renderAll(){ renderStats(); renderCsv(); renderList(); }
+
+  $('c-ai').addEventListener('change', function(){ $('hit-wrap').style.display = $('c-ai').value === 'yes' ? '' : 'none'; });
+  $('btn-add').addEventListener('click', function(){
+    var msg = $('c-msg'); msg.className = 'err';
+    var equip = val('c-equip'), cause = val('c-cause'), minRaw = val('c-min');
+    if (!equip){ msg.textContent = '설비를 선택하세요.'; return; }
+    if (!cause){ msg.textContent = '실제 원인을 입력하세요.'; return; }
+    if (minRaw === '' || isNaN(Number(minRaw)) || Number(minRaw) < 0){ msg.textContent = '원인 파악 소요시간(분)을 숫자로 입력하세요.'; return; }
+    var ai = $('c-ai').value;
+    cases.unshift({
+      id: Date.now() + '-' + Math.floor(Math.random() * 1000),
+      date: val('c-date') || today(), equip: equip, alarm: val('c-alarm'), cause: cause, action: val('c-action'),
+      min: Number(minRaw), ai: ai, hit: ai === 'yes' ? $('c-hit').value : 'none', note: val('c-note')
+    });
+    save(); renderAll();
+    ['c-alarm','c-cause','c-action','c-min','c-note'].forEach(function(id){ $(id).value = ''; });
+    msg.className = 'status'; msg.textContent = '저장했습니다.';
+  });
+  $('btn-copy-csv').addEventListener('click', function(){ copyFrom($('csv'), $('st-csv')); });
+
+  /* ---------- 프로젝트 지침 ---------- */
+  $('inst').value = [
+    '너는 철강 코일센터 생산팀 설비 담당자를 돕는 전기·제어 보전 어시스턴트다.',
+    '대상 설비는 슬리터, 시어, 포밍라인, 크레인, 언코일러이며 인버터·DC 드라이브·PLC·서보·엔코더·유압·공압 장치를 다룬다.',
+    '',
+    '답변 규칙',
+    '1. 원인 후보를 가능성 순으로 최대 5개 제시하고, 후보마다 근거, 현장 확인 방법, 필요한 계측기를 적는다.',
+    '2. 점검은 안전하고 쉬운 것부터 순서를 정한다.',
+    '3. 프로젝트 자료(매뉴얼·사례)에 있는 내용은 출처 문서와 쪽수를 밝히고, 없는 내용은 일반 지식이라고 구분한다.',
+    '4. 정보가 부족하면 추측하지 말고 필요한 정보를 먼저 질문한다.',
+    '5. 전기·구동계 점검 전에 전원 차단, 잠금·표지(LOTO), 방전 대기, 인터락 확인을 안내한다. 활선 작업은 전문 인력과 진행하도록 표시한다.',
+    '6. 파라미터·프로그램 변경안은 변경 전 값 기록과 복구 방법을 함께 제시한다.',
+    '7. 답변은 개조식으로 짧게 쓴다. 최종 조치는 현장 확인 후 사람이 결정한다고 마지막에 한 줄로 적는다.'
+  ].join('\n');
+  $('btn-copy-inst').addEventListener('click', function(){ copyFrom($('inst'), $('st-inst')); });
+
+  /* ---------- 시작 ---------- */
+  load();
+  try { localStorage.setItem('sbj-test','1'); localStorage.removeItem('sbj-test'); } catch(e){ canStore = false; }
+  $('store-warn').hidden = canStore;
+  $('c-date').value = today();
+  refreshPrompt();
+  renderAll();
+  route();
+})();
+</script>
+<script>if("serviceWorker"in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})})}</script>
+</body>
+</html>
